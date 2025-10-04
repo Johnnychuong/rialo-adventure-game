@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <title>Mini Adventure - Map chướng ngại đều</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { overflow: hidden; font-family: sans-serif; }
+    canvas { display: block; background: linear-gradient(#87CEEB, #a0eaff); }
+    #scoreBoard {
+      position: fixed;
+      top: 10px;
+      left: 10px;
+      background: rgba(0,0,0,0.45);
+      color: #fff;
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 16px;
+      z-index: 10;
+    }
+    #hint {
+      position: fixed;
+      top: 10px;
+      right: 10px;
+      background: rgba(255,255,255,0.85);
+      padding: 6px 10px;
+      border-radius: 8px;
+      color: #333;
+      font-size: 13px;
+      z-index: 10;
+    }
+    #gameOver {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: rgba(0,0,0,0.8);
+      color: #fff;
+      padding: 20px 30px;
+      font-size: 24px;
+      border-radius: 12px;
+      display: none;
+      text-align: center;
+    }
+    #restartBtn {
+      margin-top: 10px;
+      padding: 8px 16px;
+      background: gold;
+      color: #000;
+      font-size: 18px;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div id="scoreBoard">⭐ Điểm: 0</div>
+  <div id="hint">← →: di chuyển • Space: nhảy</div>
+  <div id="gameOver">
+    💀 Bạn đã va phải chướng ngại!<br>
+    <button id="restartBtn">Chơi lại</button>
+  </div>
+  <canvas id="gameCanvas"></canvas>
+
+  <script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+    const scoreBoard = document.getElementById("scoreBoard");
+    const gameOverScreen = document.getElementById("gameOver");
+    const restartBtn = document.getElementById("restartBtn");
+
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+    resizeCanvas();
+    window.addEventListener("resize", resizeCanvas);
+
+    const groundHeight = 100;
+    let score = 0;
+    let gameOver = false;
+
+    const player = {
+      x: 100,
+      y: 0,
+      width: 50,
+      height: 50,
+      speed: 6,
+      dy: 0,
+      gravity: 0.9,
+      jumpPower: -16,
+      isJumping: false,
+      image: new Image()
+    };
+    player.image.src = "logo.png";
+
+    const levelWidth = window.innerWidth * 100; // map dài gấp 100 lần màn hình
+    const obstacles = [];
+    const items = [];
+
+    // 📌 Tạo chướng ngại vật cách đều nhau
+    function generateObstacles() {
+      const spacing = 400; // khoảng cách giữa các obstacle
+      for (let x = 600; x < levelWidth; x += spacing) {
+        const w = 40 + Math.random() * 40; // random chút cho đa dạng
+        const h = 40 + Math.random() * 60;
+        const y = canvas.height - groundHeight - h;
+        obstacles.push({ x, y, width: w, height: h });
+      }
+    }
+
+    // 📌 Tạo vật phẩm rải rác
+    function generateItems() {
+      const spacing = 500;
+      for (let x = 500; x < levelWidth; x += spacing) {
+        const size = 15;
+        const y = canvas.height - groundHeight - (80 + Math.random() * 150);
+        items.push({ x, y, size, collected: false });
+      }
+    }
+
+    function initGame() {
+      score = 0;
+      scoreBoard.innerText = `⭐ Điểm: ${score}`;
+      player.x = 100;
+      player.y = canvas.height - groundHeight - player.height;
+      player.dy = 0;
+      cameraX = 0;
+      gameOver = false;
+      gameOverScreen.style.display = "none";
+    }
+
+    let cameraX = 0;
+    const keys = { left: false, right: false };
+
+    document.addEventListener("keydown", (e) => {
+      if (gameOver) return;
+      if (e.code === "ArrowLeft") keys.left = true;
+      if (e.code === "ArrowRight") keys.right = true;
+      if (e.code === "Space" && !player.isJumping) {
+        player.dy = player.jumpPower;
+        player.isJumping = true;
+      }
+    });
+    document.addEventListener("keyup", (e) => {
+      if (e.code === "ArrowLeft") keys.left = false;
+      if (e.code === "ArrowRight") keys.right = false;
+    });
+
+    restartBtn.onclick = () => initGame();
+
+    function checkCollision(a, b) {
+      return (
+        a.x < b.x + b.width &&
+        a.x + a.width > b.x &&
+        a.y < b.y + b.height &&
+        a.y + a.height > b.y
+      );
+    }
+
+    function checkItemCollision(player, item) {
+      const px = player.x + player.width / 2;
+      const py = player.y + player.height / 2;
+      const dx = px - item.x;
+      const dy = py - item.y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      return dist < Math.max(player.width/2, player.height/2) + item.size;
+    }
+
+    function triggerGameOver() {
+      gameOver = true;
+      gameOverScreen.style.display = "block";
+    }
+
+    function update() {
+      if (gameOver) return;
+
+      if (keys.left) player.x -= player.speed;
+      if (keys.right) player.x += player.speed;
+
+      player.y += player.dy;
+      player.dy += player.gravity;
+
+      if (player.y + player.height >= canvas.height - groundHeight) {
+        player.y = canvas.height - groundHeight - player.height;
+        player.dy = 0;
+        player.isJumping = false;
+      }
+
+      if (player.x < 0) player.x = 0;
+      if (player.x + player.width > levelWidth) player.x = levelWidth - player.width;
+
+      // 💀 Va vào obstacle → game over
+      for (let obs of obstacles) {
+        if (checkCollision(player, obs)) {
+          triggerGameOver();
+          return;
+        }
+      }
+
+      // 🟡 Nhặt vật phẩm
+      for (let it of items) {
+        if (!it.collected && checkItemCollision(player, it)) {
+          it.collected = true;
+          score += 10;
+          scoreBoard.innerText = `⭐ Điểm: ${score}`;
+        }
+      }
+
+      // 📷 Camera theo người chơi
+      cameraX = player.x - canvas.width / 2 + player.width / 2;
+      if (cameraX < 0) cameraX = 0;
+      if (cameraX > levelWidth - canvas.width) cameraX = levelWidth - canvas.width;
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = "#2e8b57";
+      ctx.fillRect(-cameraX, canvas.height - groundHeight, levelWidth, groundHeight);
+
+      // obstacles
+      ctx.fillStyle = "#8B4513";
+      for (let obs of obstacles) {
+        if (obs.x + obs.width < cameraX - 100 || obs.x > cameraX + canvas.width + 100) continue;
+        ctx.fillRect(obs.x - cameraX, obs.y, obs.width, obs.height);
+      }
+
+      // items
+      ctx.fillStyle = "gold";
+      for (let it of items) {
+        if (it.collected) continue;
+        if (it.x < cameraX - 100 || it.x > cameraX + canvas.width + 100) continue;
+        ctx.beginPath();
+        ctx.arc(it.x - cameraX, it.y, it.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // player
+      if (player.image.complete && player.image.naturalWidth !== 0) {
+        ctx.drawImage(player.image, player.x - cameraX, player.y, player.width, player.height);
+      } else {
+        ctx.fillStyle = "red";
+        ctx.fillRect(player.x - cameraX, player.y, player.width, player.height);
+      }
+    }
+
+    function loop() {
+      update();
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    generateObstacles();
+    generateItems();
+    initGame();
+    loop();
+  </script>
+</body>
+</html>
